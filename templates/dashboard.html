@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}— Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+
+<!-- Stat Cards -->
+<div class="row g-3 mb-4" id="stat-cards">
+  {% set cards = [
+    ('jobs_found_today',    'Jobs Found Today',       'bi-search',       '#00d4aa', 'rgba(0,212,170,.15)'),
+    ('jobs_processed',      'Jobs Processed',          'bi-cpu',          '#6c63ff', 'rgba(108,99,255,.15)'),
+    ('applications_sent',   'Applications Sent',       'bi-send-check',   '#22c55e', 'rgba(34,197,94,.15)'),
+    ('failed_applications', 'Failed Applications',     'bi-x-circle',     '#ef4444', 'rgba(239,68,68,.15)'),
+    ('duplicates_removed',  'Duplicates Removed',      'bi-copy',         '#f59e0b', 'rgba(245,158,11,.15)'),
+    ('emails_extracted',    'Emails Extracted',        'bi-envelope-at',  '#3b82f6', 'rgba(59,130,246,.15)'),
+  ] %}
+  {% for key, label, icon, color, bg in cards %}
+  <div class="col-6 col-md-4 col-lg-2">
+    <div class="stat-card">
+      <div class="stat-icon" style="background:{{ bg }}; color:{{ color }};">
+        <i class="bi {{ icon }}"></i>
+      </div>
+      <div class="stat-value" id="stat-{{ key }}" style="color:{{ color }};">—</div>
+      <div class="stat-label">{{ label }}</div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Charts Row -->
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="chart-card h-100">
+      <h6><i class="bi bi-pie-chart me-2"></i>Jobs by Source</h6>
+      <canvas id="chartSource" height="200"></canvas>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="chart-card h-100">
+      <h6><i class="bi bi-bar-chart me-2"></i>Applications by Status</h6>
+      <canvas id="chartStatus" height="200"></canvas>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="chart-card h-100">
+      <h6><i class="bi bi-geo-alt me-2"></i>Jobs by Location</h6>
+      <canvas id="chartLocation" height="200"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Last Run Summary -->
+<div class="row g-3">
+  <div class="col-12">
+    <div class="chart-card">
+      <div class="section-header">
+        <h6 class="mb-0"><i class="bi bi-clock-history me-2"></i>Last Run Summary</h6>
+        <button class="btn btn-sm btn-outline-secondary" onclick="loadStats()">
+          <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+        </button>
+      </div>
+      <div id="run-summary" class="row g-3">
+        <div class="col-12 text-muted text-center py-3">Loading...</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const PALETTE = ['#00d4aa','#6c63ff','#f59e0b','#ef4444','#3b82f6','#22c55e','#ec4899','#8b5cf6'];
+
+let charts = {};
+
+function makeChart(id, type, labels, data, opts = {}) {
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(ctx, {
+    type,
+    data: {
+      labels,
+      datasets: [{
+        data,
+        backgroundColor: PALETTE.slice(0, data.length),
+        borderColor: PALETTE.slice(0, data.length),
+        borderWidth: type === 'bar' ? 0 : 2,
+        borderRadius: type === 'bar' ? 6 : 0,
+        fill: false,
+        tension: .4,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: type === 'doughnut', labels: { boxWidth: 12, font: { size: 11 } } },
+        tooltip: { backgroundColor: '#141720', borderColor: '#1e2230', borderWidth: 1, titleFont: { size: 12 }, bodyFont: { size: 11 } }
+      },
+      scales: type !== 'doughnut' ? {
+        x: { grid: { color: '#1e2230' }, ticks: { font: { size: 11 } } },
+        y: { grid: { color: '#1e2230' }, ticks: { font: { size: 11 } }, beginAtZero: true }
+      } : {},
+      ...opts
+    }
+  });
+}
+
+async function loadStats() {
+  const r = await fetch('/api/stats');
+  const d = await r.json();
+  const s = d.stats;
+
+  // Stat cards
+  const keys = ['jobs_found_today','jobs_processed','applications_sent','failed_applications','duplicates_removed','emails_extracted'];
+  keys.forEach(k => {
+    const el = document.getElementById('stat-' + k);
+    if (el) el.textContent = s[k] ?? 0;
+  });
+
+  // Charts
+  const src = s.jobs_by_source || {};
+  makeChart('chartSource', 'doughnut', Object.keys(src), Object.values(src));
+
+  const st = s.applications_by_status || {};
+  makeChart('chartStatus', 'bar', Object.keys(st), Object.values(st));
+
+  const loc = s.jobs_by_location || {};
+  makeChart('chartLocation', 'bar', Object.keys(loc), Object.values(loc));
+
+  // Run summary
+  const lr = d.last_run;
+  if (lr && lr.run_date) {
+    const items = [
+      { label: 'Jobs Found', value: lr.jobs_found, color: '#00d4aa' },
+      { label: 'Filtered', value: lr.jobs_filtered, color: '#6c63ff' },
+      { label: 'Duplicates', value: lr.duplicates_removed, color: '#f59e0b' },
+      { label: 'Emails Found', value: lr.emails_found, color: '#3b82f6' },
+      { label: 'Sent', value: lr.applications_sent, color: '#22c55e' },
+      { label: 'Failures', value: lr.failures, color: '#ef4444' },
+    ];
+    document.getElementById('run-summary').innerHTML = `
+      <div class="col-12 mb-2">
+        <small class="text-muted">Last run: ${lr.run_date}</small>
+      </div>
+      ${items.map(i => `
+        <div class="col-6 col-md-2">
+          <div style="text-align:center;">
+            <div style="font-size:22px;font-weight:700;color:${i.color};font-family:'JetBrains Mono',monospace;">${i.value ?? 0}</div>
+            <div style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#6b7280;">${i.label}</div>
+          </div>
+        </div>
+      `).join('')}
+    `;
+  } else {
+    document.getElementById('run-summary').innerHTML =
+      '<div class="col-12 text-muted text-center py-3">No runs yet. Click <strong>Run Now</strong> to start.</div>';
+  }
+}
+
+loadStats();
+setInterval(loadStats, 30000);
+</script>
+{% endblock %}

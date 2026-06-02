@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+{% block title %}— Settings{% endblock %}
+{% block page_title %}Settings{% endblock %}
+
+{% block content %}
+
+<div class="row g-4">
+
+  <!-- Email / SMTP -->
+  <div class="col-lg-6">
+    <div class="chart-card h-100">
+      <h6 class="mb-4"><i class="bi bi-envelope-gear me-2"></i>Email / SMTP</h6>
+      <div class="mb-3">
+        <label class="form-label">SMTP Email</label>
+        <input type="email" class="form-control" id="s_smtp_email" placeholder="you@gmail.com" />
+        <div class="form-text">Your Gmail address</div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">App Password</label>
+        <div class="input-group">
+          <input type="password" class="form-control" id="s_smtp_password" placeholder="16-character App Password" />
+          <button class="btn btn-outline-secondary" type="button" onclick="togglePwd()" id="togglePwdBtn"><i class="bi bi-eye"></i></button>
+        </div>
+        <div class="form-text">
+          Generate at <a href="https://myaccount.google.com/apppasswords" target="_blank" style="color:var(--accent);">Google App Passwords</a>. Requires 2FA enabled.
+        </div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">SMTP Host</label>
+        <input type="text" class="form-control" id="s_smtp_host" placeholder="smtp.gmail.com" />
+      </div>
+      <div class="mb-3">
+        <label class="form-label">SMTP Port</label>
+        <input type="number" class="form-control" id="s_smtp_port" placeholder="587" />
+      </div>
+      <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" id="s_smtp_use_tls" />
+        <label class="form-check-label">Use TLS (recommended)</label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Resume & Matching -->
+  <div class="col-lg-6">
+    <div class="chart-card h-100">
+      <h6 class="mb-4"><i class="bi bi-file-person me-2"></i>Resume & Job Matching</h6>
+      <div class="mb-3">
+        <label class="form-label">Resume Path</label>
+        <input type="text" class="form-control" id="s_resume_path" placeholder="resume.pdf" />
+        <div class="form-text">Path to your PDF resume file</div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Match Score Threshold (%)</label>
+        <input type="number" class="form-control" id="s_match_score_threshold" min="0" max="100" />
+        <div class="form-text">Only process jobs above this score (default: 60)</div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Days Filter</label>
+        <input type="number" class="form-control" id="s_days_filter" min="1" max="30" />
+        <div class="form-text">Only include jobs posted within last N days</div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Jobs Per Run</label>
+        <select class="form-select" id="s_jobs_per_run">
+          <option value="10">10</option>
+          <option value="20">20</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select>
+      </div>
+      <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" id="s_auto_send" />
+        <label class="form-check-label">Auto Send Emails</label>
+      </div>
+      <div class="form-text mb-0" style="color:#f59e0b;">
+        <i class="bi bi-exclamation-triangle me-1"></i>
+        When OFF, jobs are saved as READY_TO_SEND without emailing.
+      </div>
+    </div>
+  </div>
+
+  <!-- Scheduler -->
+  <div class="col-lg-6">
+    <div class="chart-card">
+      <h6 class="mb-4"><i class="bi bi-clock me-2"></i>Scheduler</h6>
+      <div class="mb-3">
+        <label class="form-label">Run Times (comma-separated HH:MM)</label>
+        <input type="text" class="form-control" id="s_scheduler_times" placeholder="09:00, 14:00, 18:00" />
+        <div class="form-text">Times to automatically run the job scraper each day</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Offsets & Cache -->
+  <div class="col-lg-6">
+    <div class="chart-card">
+      <h6 class="mb-4"><i class="bi bi-database me-2"></i>Data Management</h6>
+
+      <div class="mb-3">
+        <label class="form-label">Job Offsets (per source)</label>
+        <pre id="offsets-display" style="background:var(--bg-dark);border:1px solid var(--border);border-radius:8px;padding:12px;font-size:12px;color:#00d4aa;font-family:'JetBrains Mono',monospace;"></pre>
+      </div>
+
+      <div class="d-flex gap-2">
+        <button class="btn btn-outline-warning btn-sm" onclick="resetOffsets()">
+          <i class="bi bi-arrow-counterclockwise me-1"></i>Reset Offsets
+        </button>
+        <button class="btn btn-outline-danger btn-sm" onclick="resetDuplicates()">
+          <i class="bi bi-trash me-1"></i>Clear Duplicate Cache
+        </button>
+      </div>
+      <div class="form-text mt-2">Resetting offsets will re-process jobs from the beginning on next run.</div>
+    </div>
+  </div>
+
+  <!-- Save -->
+  <div class="col-12">
+    <div class="d-flex gap-3">
+      <button class="btn btn-accent btn-lg px-5" onclick="saveSettings()">
+        <i class="bi bi-floppy me-2"></i>Save Settings
+      </button>
+      <button class="btn btn-outline-secondary btn-lg" onclick="loadSettings()">
+        <i class="bi bi-arrow-clockwise me-1"></i>Reload
+      </button>
+    </div>
+  </div>
+
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadSettings() {
+  const r = await fetch('/api/settings');
+  const s = await r.json();
+
+  document.getElementById('s_smtp_email').value = s.smtp_email || '';
+  document.getElementById('s_smtp_password').value = s.smtp_password || '';
+  document.getElementById('s_smtp_host').value = s.smtp_host || 'smtp.gmail.com';
+  document.getElementById('s_smtp_port').value = s.smtp_port || 587;
+  document.getElementById('s_smtp_use_tls').checked = s.smtp_use_tls !== false;
+  document.getElementById('s_resume_path').value = s.resume_path || '';
+  document.getElementById('s_match_score_threshold').value = s.match_score_threshold || 60;
+  document.getElementById('s_days_filter').value = s.days_filter || 5;
+  document.getElementById('s_auto_send').checked = s.auto_send === true;
+  document.getElementById('s_scheduler_times').value = (s.scheduler_times || []).join(', ');
+
+  const jpr = document.getElementById('s_jobs_per_run');
+  jpr.value = s.jobs_per_run || 20;
+  if (!jpr.value) jpr.value = '20';
+
+  const offsets = await fetch('/api/offsets').then(r => r.json());
+  document.getElementById('offsets-display').textContent = JSON.stringify(offsets, null, 2) || '{}';
+}
+
+async function saveSettings() {
+  const times = document.getElementById('s_scheduler_times').value
+    .split(',').map(t => t.trim()).filter(Boolean);
+
+  const body = {
+    smtp_email: document.getElementById('s_smtp_email').value,
+    smtp_password: document.getElementById('s_smtp_password').value,
+    smtp_host: document.getElementById('s_smtp_host').value,
+    smtp_port: parseInt(document.getElementById('s_smtp_port').value) || 587,
+    smtp_use_tls: document.getElementById('s_smtp_use_tls').checked,
+    resume_path: document.getElementById('s_resume_path').value,
+    match_score_threshold: parseInt(document.getElementById('s_match_score_threshold').value) || 60,
+    days_filter: parseInt(document.getElementById('s_days_filter').value) || 5,
+    auto_send: document.getElementById('s_auto_send').checked,
+    jobs_per_run: parseInt(document.getElementById('s_jobs_per_run').value) || 20,
+    scheduler_times: times,
+  };
+
+  const r = await fetch('/api/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const d = await r.json();
+  showToast(d.success ? 'Settings saved!' : 'Error saving settings', d.success ? 'success' : 'error');
+}
+
+async function resetOffsets() {
+  if (!confirm('Reset all job offsets? Next run will start from the beginning.')) return;
+  await fetch('/api/offsets/reset', { method: 'POST' });
+  showToast('Offsets reset', 'warning');
+  loadSettings();
+}
+
+async function resetDuplicates() {
+  if (!confirm('Clear duplicate detection cache? Previously seen jobs may be re-processed.')) return;
+  await fetch('/api/duplicates/reset', { method: 'POST' });
+  showToast('Duplicate cache cleared', 'warning');
+}
+
+function togglePwd() {
+  const inp = document.getElementById('s_smtp_password');
+  const btn = document.getElementById('togglePwdBtn');
+  if (inp.type === 'password') {
+    inp.type = 'text';
+    btn.innerHTML = '<i class="bi bi-eye-slash"></i>';
+  } else {
+    inp.type = 'password';
+    btn.innerHTML = '<i class="bi bi-eye"></i>';
+  }
+}
+
+loadSettings();
+</script>
+{% endblock %}

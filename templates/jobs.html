@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}— Jobs{% endblock %}
+{% block page_title %}Jobs{% endblock %}
+
+{% block content %}
+
+<!-- Filters Bar -->
+<div class="chart-card mb-4">
+  <div class="row g-3 align-items-end">
+    <div class="col-md-4">
+      <label class="form-label text-muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;">Search</label>
+      <input type="text" class="form-control" id="searchInput" placeholder="Company, title, location..." />
+    </div>
+    <div class="col-md-2">
+      <label class="form-label text-muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;">Status</label>
+      <select class="form-select" id="statusFilter">
+        <option value="">All Status</option>
+        <option value="NEW">New</option>
+        <option value="READY_TO_SEND">Ready to Send</option>
+        <option value="SENT">Sent</option>
+        <option value="FAILED">Failed</option>
+        <option value="DUPLICATE">Duplicate</option>
+        <option value="LOW_MATCH">Low Match</option>
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label text-muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;">Source</label>
+      <select class="form-select" id="sourceFilter">
+        <option value="">All Sources</option>
+        <option value="LinkedIn">LinkedIn</option>
+        <option value="Indeed">Indeed</option>
+        <option value="Infopark">Infopark</option>
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label text-muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;">Per Page</label>
+      <select class="form-select" id="perPageSelect">
+        <option value="10">10</option>
+        <option value="20" selected>20</option>
+        <option value="50">50</option>
+        <option value="100">100</option>
+      </select>
+    </div>
+    <div class="col-md-2">
+      <button class="btn btn-accent w-100" onclick="loadJobs(1)">
+        <i class="bi bi-funnel me-1"></i>Filter
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Jobs Table -->
+<div class="chart-card">
+  <div class="section-header">
+    <h5><i class="bi bi-briefcase me-2"></i>Jobs <span id="job-count" class="text-muted ms-2" style="font-size:13px;"></span></h5>
+    <div id="pagination" class="d-flex gap-1"></div>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-dark align-middle mb-0" id="jobsTable">
+      <thead>
+        <tr>
+          <th>Company</th>
+          <th>Job Title</th>
+          <th>Location</th>
+          <th>Posted</th>
+          <th>Source</th>
+          <th>Score</th>
+          <th>Email</th>
+          <th>Status</th>
+          <th>Link</th>
+        </tr>
+      </thead>
+      <tbody id="jobsTbody">
+        <tr><td colspan="9" class="text-center text-muted py-4">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentPage = 1;
+let totalPages = 1;
+
+function statusBadge(s) {
+  const map = {
+    'NEW': 'badge-new', 'READY_TO_SEND': 'badge-ready', 'SENT': 'badge-sent',
+    'FAILED': 'badge-failed', 'DUPLICATE': 'badge-duplicate', 'LOW_MATCH': 'badge-low-match'
+  };
+  return `<span class="badge-status ${map[s]||'badge-new'}">${s}</span>`;
+}
+
+function scoreCell(score) {
+  const color = score >= 80 ? '#22c55e' : score >= 60 ? '#f59e0b' : '#ef4444';
+  return `
+    <div style="min-width:70px;">
+      <div style="font-size:12px;font-weight:600;color:${color};font-family:'JetBrains Mono',monospace;margin-bottom:3px;">${score}%</div>
+      <div class="score-bar"><div class="score-fill" style="width:${score}%;background:${color};"></div></div>
+    </div>`;
+}
+
+async function loadJobs(page = 1) {
+  currentPage = page;
+  const search = document.getElementById('searchInput').value;
+  const status = document.getElementById('statusFilter').value;
+  const source = document.getElementById('sourceFilter').value;
+  const perPage = document.getElementById('perPageSelect').value;
+
+  const params = new URLSearchParams({ page, per_page: perPage, search, status, source });
+  const r = await fetch('/api/jobs?' + params);
+  const d = await r.json();
+
+  totalPages = d.pages;
+  document.getElementById('job-count').textContent = `(${d.total} total)`;
+
+  const tbody = document.getElementById('jobsTbody');
+  if (!d.jobs.length) {
+    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">No jobs found.</td></tr>';
+    document.getElementById('pagination').innerHTML = '';
+    return;
+  }
+
+  tbody.innerHTML = d.jobs.map(j => `
+    <tr>
+      <td><div style="font-weight:600;font-size:13px;">${j.company||'—'}</div></td>
+      <td><div style="font-size:13px;">${j.job_title||'—'}</div></td>
+      <td><small class="text-muted"><i class="bi bi-geo-alt me-1"></i>${j.location||'—'}</small></td>
+      <td><small class="text-muted">${j.posted_date||j.date_found||'—'}</small></td>
+      <td><span class="badge bg-secondary" style="font-size:10px;">${j.source||'—'}</span></td>
+      <td>${scoreCell(j.match_score||0)}</td>
+      <td>
+        ${j.recruiter_email
+          ? `<a href="mailto:${j.recruiter_email}" style="color:var(--accent);font-size:12px;"><i class="bi bi-envelope me-1"></i>${j.recruiter_email}</a>`
+          : '<span class="text-muted" style="font-size:12px;">—</span>'}
+      </td>
+      <td>${statusBadge(j.status)}</td>
+      <td>
+        ${j.job_url
+          ? `<a href="${j.job_url}" target="_blank" class="btn btn-sm btn-outline-secondary" style="padding:3px 8px;font-size:11px;"><i class="bi bi-box-arrow-up-right"></i></a>`
+          : '—'}
+      </td>
+    </tr>
+  `).join('');
+
+  renderPagination(d.page, d.pages);
+}
+
+function renderPagination(page, pages) {
+  const el = document.getElementById('pagination');
+  if (pages <= 1) { el.innerHTML = ''; return; }
+  let html = '';
+  const prev = page > 1;
+  const next = page < pages;
+  html += `<button class="btn btn-sm btn-outline-secondary" ${!prev?'disabled':''} onclick="loadJobs(${page-1})"><i class="bi bi-chevron-left"></i></button>`;
+  const start = Math.max(1, page-2), end = Math.min(pages, page+2);
+  for (let i = start; i <= end; i++) {
+    html += `<button class="btn btn-sm ${i===page?'btn-accent':'btn-outline-secondary'}" onclick="loadJobs(${i})">${i}</button>`;
+  }
+  html += `<button class="btn btn-sm btn-outline-secondary" ${!next?'disabled':''} onclick="loadJobs(${page+1})"><i class="bi bi-chevron-right"></i></button>`;
+  el.innerHTML = html;
+}
+
+// Live search
+let searchTimeout;
+document.getElementById('searchInput').addEventListener('input', () => {
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(() => loadJobs(1), 400);
+});
+
+loadJobs(1);
+</script>
+{% endblock %}
