@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Local runtime data (recreated automatically on first run)
+data/
+logs/
+
+# Personal files
+Resume/
+*.pdf
+.env
+.env.*
+
+# Generated exports
+*.xlsx
